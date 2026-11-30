@@ -56,12 +56,12 @@ and click **Kernel → Restart & Run All**.
 **In Google Colab:** upload this whole folder (including `data/`) to Google Drive. Open `Project_1.ipynb` with Colab, remove the `#`
 signs in the first code cell (change the path if you put the folder somewhere else), then click **Runtime → Run all**.
 
-Running everything takes a few minutes, mostly for the random forest. All results are fixed by random seeds, so every run gives the same numbers.
+Running everything takes about 10–30 minutes, mostly for tuning the random forest (9 settings of 25 trees each). All results are fixed by random seeds, so every run gives the same numbers.
 The figures appear inside the notebook:
 
 | Section | Output |
 |---|---|
-| 5 | Table 1: validation comparison (2022–2023); test tables for 2024–2025 and 2026; precision–recall curves; 2026 fire season; risk map of the last week |
+| 5 | Hyperparameter tuning tables (every setting tried, with its validation F1); Table 1: validation comparison (2022–2023); test tables for 2024–2025 and 2026; precision–recall curves; 2026 fire season; risk map of the last week |
 | 6 | Feature importance chart for the selected model |
 | 7 | Province audit (fire cases, caught, missed, recall) |
 | 8 | Examples of mistakes: false alarms and missed fires |
