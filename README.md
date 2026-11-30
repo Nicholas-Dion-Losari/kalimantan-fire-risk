@@ -18,6 +18,7 @@ fire-risk-project/
 ├── requirements.txt         packages for the notebook and the script
 ├── requirements-api.txt     packages for the API container
 ├── requirements-dev.txt     packages for the automatic checks (pytest, pylint)
+├── locustfile.py            load test for the deployed API (Locust)
 ├── tests/                   automatic tests for the script and the API
 ├── .github/workflows/ci.yml CI pipeline run by GitHub on every push
 ├── data/                    put partA_plus_extra.parquet here (not on GitHub, too big)
@@ -93,9 +94,10 @@ uvicorn app:app --port 8000
 ```
 
 Then open http://localhost:8000/docs. The endpoints:
-- `GET /health`: health check
 - `GET /risk?top=20`: the riskiest cells for next week
 - `POST /predict`: the risk for one cell-week described by its inputs
+- `GET /health` and `GET /ping`: "is the service alive?" checks
+- `GET /metrics`: resource monitoring since the service started (requests, 4xx/5xx errors, average and p95 response time)
 
 With Docker (from this folder, after the notebook has created `results/`):
 
@@ -125,7 +127,8 @@ What is tested (`tests/`):
 - the forecast script gives one risk per cell, and every risk is between 0 and 1
 - missing inputs are filled with the training medians
 - the script reproduces the notebook's own scores (`results/check_scores.csv`)
-- the API's `/health`, `/risk` and `/predict` work, and unknown inputs are refused with error 400
+- the API's `/health`, `/ping`, `/risk` and `/predict` work, and unknown inputs are refused with error 400
+- `/metrics` counts every request and counts a bad input as a 4xx error
 
 **CI pipeline** (`.github/workflows/ci.yml`): on every push, GitHub runs two stages:
 1. **Test:** pylint (code quality) and pytest.
@@ -136,11 +139,27 @@ step (continuous *delivery*): a person decides when a tested image goes live.
 
 ## 7. Monitoring after deployment
 
-See sections 10 and 12 of the notebook. In short, we would check five things every week:
-1. whether the new data is complete
-2. input drift (KS statistic against the training years)
-3. the weekly fire rate
-4. recall, precision and top-10% recall once the real answers arrive a week later
-5. the API's health and response time
+**Performance level (is the model still right?):** notebook section 9 (input drift, KS statistic) and section 10
+(weekly recall and precision once the real answers arrive a week later, with a retrain signal for the fire season).
+
+**Resource level (is the service healthy?):** the four golden signals.
+
+| Signal | Where to see it |
+|---|---|
+| Latency | `/metrics` → average and p95 response time; load test results |
+| Traffic | `/metrics` → number of requests per endpoint |
+| Errors | `/metrics` → 4xx (bad input) and 5xx (server) counts and error rate |
+| Saturation | AWS Console → EC2 → instance → **Monitoring** tab (CPU utilisation) |
+
+**Load test (Locust).** Simulates 20 users of a fire-agency dashboard for 2 minutes against the deployed API.
+Each user waits 1–3 s between requests: mostly `/risk`, sometimes `/predict` and `/health` (see `locustfile.py`).
+
+```
+pip install locust
+locust -f locustfile.py --host http://<EC2-IP>:8000 --headless -u 20 -r 2 -t 2m --csv results/load_test --html results/load_test.html
+```
+
+It saves `results/load_test_stats.csv` (the numbers) and `results/load_test.html` (charts). A red
+"I/O operation on closed file" message at the very end is a harmless Locust shutdown glitch.
 
 Retraining goes through the same quality gate, so a worse model never replaces a better one.

@@ -35,3 +35,21 @@ def test_unknown_input_is_rejected():
     """An input the model doesn't know is refused with error 400."""
     response = client.post("/predict", json={"features": {"banana": 1}})
     assert response.status_code == 400
+
+
+def test_ping():
+    """/ping answers 'pong'."""
+    response = client.get("/ping")
+    assert response.status_code == 200
+    assert response.json() == "pong"
+
+
+def test_metrics_count_requests_and_errors():
+    """/metrics counts each request, and counts a bad input as a 4xx error."""
+    before = client.get("/metrics").json()
+    client.get("/health")
+    client.post("/predict", json={"features": {"banana": 1}})
+    after = client.get("/metrics").json()
+    assert after["traffic"]["requests_total"] == before["traffic"]["requests_total"] + 2
+    assert after["errors"]["client_errors_4xx"] == before["errors"]["client_errors_4xx"] + 1
+    assert after["latency_ms"]["p95"] >= 0

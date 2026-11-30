@@ -3,8 +3,10 @@ data/
 .ipynb_checkpoints/
 results/next_week_risk.csv
 results/check_scores.csv
+results/load_test*
 __pycache__/
 .pytest_cache/
 tests/
 .github/
 .git/
+locustfile.py

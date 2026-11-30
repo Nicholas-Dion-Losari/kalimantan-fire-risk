@@ -3,10 +3,13 @@
 Needs results/fire_model.json and results/latest_week.csv (notebook section 11).
 Run without Docker:  uvicorn app:app --port 8000   then open /docs
 """
+import time
+from collections import defaultdict, deque
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from predict_week import load_model, risk_scores
@@ -23,6 +26,31 @@ app = FastAPI(
     description="Chance that satellites detect a fire in each 0.25-degree "
                 "cell of Kalimantan next week.")
 
+# ---- Resource monitoring: the four golden signals (Monitoring lecture) ----------
+# Kept in memory, so the counts start again from zero when the container restarts.
+STARTED = time.time()
+COUNTS = {"requests": 0, "client_errors": 0, "server_errors": 0}
+PER_ENDPOINT = defaultdict(int)
+LATENCIES_MS = deque(maxlen=1000)        # response times of the last 1,000 requests
+
+
+@app.middleware("http")
+async def measure_every_request(request: Request, call_next):
+    """Count each request, its errors and how long the answer took."""
+    start = time.perf_counter()
+    status = 500                         # stays 500 if the endpoint crashes
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        if request.url.path != "/metrics":   # don't count looking at the metrics
+            COUNTS["requests"] += 1
+            PER_ENDPOINT[request.url.path] += 1
+            COUNTS["client_errors"] += 400 <= status < 500
+            COUNTS["server_errors"] += status >= 500
+            LATENCIES_MS.append((time.perf_counter() - start) * 1000)
+
 
 @app.get("/")
 def home():
@@ -35,6 +63,34 @@ def home():
 def health():
     """Health check: returns 200 while the service is up."""
     return {"status": "ok"}
+
+
+@app.get("/ping")
+def ping():
+    """The simplest 'are you alive?' check: answers pong."""
+    return "pong"
+
+
+@app.get("/metrics")
+def metrics():
+    """Golden signals since the service started: traffic, errors and latency.
+
+    Saturation (how busy the server is) is read from the EC2 Monitoring tab.
+    """
+    latencies = np.array(LATENCIES_MS) if LATENCIES_MS else np.zeros(1)
+    total = COUNTS["requests"]
+    return {
+        "uptime_seconds": round(time.time() - STARTED),
+        "traffic": {"requests_total": total, "per_endpoint": dict(PER_ENDPOINT)},
+        "errors": {"client_errors_4xx": COUNTS["client_errors"],
+                   "server_errors_5xx": COUNTS["server_errors"],
+                   "error_rate": round((COUNTS["client_errors"] + COUNTS["server_errors"])
+                                       / max(total, 1), 4)},
+        "latency_ms": {"average": round(float(latencies.mean()), 2),
+                       "p95": round(float(np.percentile(latencies, 95)), 2),
+                       "max": round(float(latencies.max()), 2),
+                       "based_on_last": len(LATENCIES_MS)},
+    }
 
 
 @app.get("/risk")
