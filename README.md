@@ -162,4 +162,25 @@ locust -f locustfile.py --host http://<EC2-IP>:8000 --headless -u 20 -r 2 -t 2m 
 It saves `results/load_test_stats.csv` (the numbers) and `results/load_test.html` (charts). A red
 "I/O operation on closed file" message at the very end is a harmless Locust shutdown glitch.
 
+**Measured on EC2 (30 Nov 2026, 20 users for 2 minutes):**
+
+| Endpoint | Requests | Failed | Median | p95 | Slowest |
+|---|---|---|---|---|---|
+| `/health` | 244 | 0 | 130 ms | 160 ms | 267 ms |
+| `/predict` | 200 | 0 | 180 ms | 250 ms | 350 ms |
+| `/risk?top=20` | 599 | 0 | 200 ms | 500 ms | 721 ms |
+| **All** | **1,043** | **0** | **180 ms** | **460 ms** | **721 ms** |
+
+- About 8.8 requests per second with no failures. `/metrics` on the server: 0 server errors (5xx), average processing time 85 ms, p95 329 ms.
+- CPU peaked at about 2% (5-minute average in the EC2 Monitoring tab):
+
+![EC2 CPU during the load test](results/load_test_cpu.png)
+
+What this means:
+1. The free-tier server handles a realistic load easily: 20 users at once, no failures, CPU almost idle.
+2. `/health` does no work but still takes about 130 ms: that is the travel time between our laptop and Sydney.
+   Hosting in the Singapore region, closer to Indonesian users, would cut roughly 100 ms from every request.
+3. `/risk` scores all 798 cells on every call, although the answer only changes once a week.
+   Computing it once per week (caching) would make it almost instant.
+
 Retraining goes through the same quality gate, so a worse model never replaces a better one.
