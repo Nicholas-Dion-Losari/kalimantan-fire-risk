@@ -1,0 +1,6 @@
+# Notebook and forecast script (python 3.10 or newer)
+numpy>=1.26
+pandas>=2.1
+pyarrow>=14
+matplotlib>=3.8
+jupyter

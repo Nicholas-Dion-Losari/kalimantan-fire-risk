@@ -1,0 +1,5 @@
+# API only (used by the Dockerfile)
+fastapi==0.115.6
+uvicorn==0.32.1
+pandas==2.2.3
+numpy==2.1.3

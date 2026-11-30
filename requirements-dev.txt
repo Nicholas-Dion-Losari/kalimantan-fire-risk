@@ -1,0 +1,4 @@
+# Only for the automatic checks (tests and code style)
+pytest==8.3.4
+pylint==3.3.2
+httpx==0.28.1

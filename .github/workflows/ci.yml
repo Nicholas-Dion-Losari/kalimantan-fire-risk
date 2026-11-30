@@ -1,0 +1,50 @@
+# CI pipeline: runs on GitHub every time code is pushed.
+# Stage 1 (test): code-quality check with pylint, then the tests with pytest.
+# Stage 2 (build): build the Docker image and check the API starts and answers /health.
+# Deployment to EC2 stays manual (continuous delivery, not continuous deployment).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install packages
+        run: pip install -r requirements-api.txt -r requirements-dev.txt
+
+      - name: Code quality (pylint)
+        run: pylint predict_week.py app.py tests --fail-under=9
+
+      - name: Tests (pytest)
+        run: pytest -v
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Build the Docker image
+        run: docker build -t fire-risk-api:ci .
+
+      - name: Start the container and check /health
+        run: |
+          docker run -d --name api -p 8000:8000 fire-risk-api:ci
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if curl --silent --fail http://localhost:8000/health; then exit 0; fi
+            sleep 3
+          done
+          docker logs api
+          exit 1

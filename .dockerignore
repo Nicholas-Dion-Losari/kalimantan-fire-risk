@@ -1,0 +1,10 @@
+data/
+*.ipynb
+.ipynb_checkpoints/
+results/next_week_risk.csv
+results/check_scores.csv
+__pycache__/
+.pytest_cache/
+tests/
+.github/
+.git/

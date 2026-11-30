@@ -1,0 +1,6 @@
+[MAIN]
+# X is the usual name for the input matrix in machine learning (as in the lectures)
+good-names=X,i,j
+
+[FORMAT]
+max-line-length=100

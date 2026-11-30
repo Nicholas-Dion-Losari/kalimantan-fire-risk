@@ -1,0 +1,7 @@
+# The dataset is too big for GitHub; download it with the link in README.md
+data/*.parquet
+# Files made when running things locally
+results/next_week_risk.csv
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
