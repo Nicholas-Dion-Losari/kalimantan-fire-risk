@@ -94,7 +94,7 @@ uvicorn app:app --port 8000
 ```
 
 Then open http://localhost:8000/docs. The endpoints:
-- `GET /risk?top=20`: the riskiest cells for next week
+- `GET /risk?top=20`: the riskiest cells for next week (computed once when the API starts, then reused)
 - `POST /predict`: the risk for one cell-week described by its inputs
 - `GET /health` and `GET /ping`: "is the service alive?" checks
 - `GET /metrics`: resource monitoring since the service started (requests, 4xx/5xx errors, average and p95 response time)
@@ -129,6 +129,7 @@ What is tested (`tests/`):
 - the script reproduces the notebook's own scores (`results/check_scores.csv`)
 - the API's `/health`, `/ping`, `/risk` and `/predict` work, and unknown inputs are refused with error 400
 - `/metrics` counts every request and counts a bad input as a 4xx error
+- the forecast cached at start-up equals scoring the week again from scratch
 
 **CI pipeline** (`.github/workflows/ci.yml`): on every push, GitHub runs two stages:
 1. **Test:** pylint (code quality) and pytest.
@@ -162,25 +163,31 @@ locust -f locustfile.py --host http://<EC2-IP>:8000 --headless -u 20 -r 2 -t 2m 
 It saves `results/load_test_stats.csv` (the numbers) and `results/load_test.html` (charts). A red
 "I/O operation on closed file" message at the very end is a harmless Locust shutdown glitch.
 
-**Measured on EC2 (30 Nov 2026, 20 users for 2 minutes):**
+**Measured on EC2 (20 users for 2 minutes per run):**
 
-| Endpoint | Requests | Failed | Median | p95 | Slowest |
-|---|---|---|---|---|---|
-| `/health` | 244 | 0 | 130 ms | 160 ms | 267 ms |
-| `/predict` | 200 | 0 | 180 ms | 250 ms | 350 ms |
-| `/risk?top=20` | 599 | 0 | 200 ms | 500 ms | 721 ms |
-| **All** | **1,043** | **0** | **180 ms** | **460 ms** | **721 ms** |
+| | ① Old forest (depth 6) | ② Tuned forest (depth 10), no caching | ③ Tuned forest + caching |
+|---|---|---|---|
+| `/risk` median / p95 | 200 / 500 ms | 3,000 / 4,400 ms | **130 / 230 ms** |
+| `/predict` median / p95 | 180 / 250 ms | 340 / 520 ms | 250 / 440 ms |
+| `/health` median | 130 ms | 140 ms | 130 ms |
+| Requests in 2 minutes | 1,043 | 613 | **1,061** |
+| Failed requests / server errors (5xx) | 0 / 0 | 0 / 0 | **0 / 0** |
+| Server-side average / p95 (`/metrics`) | 85 / 329 ms | 1,595 / 3,982 ms | **41 / 180 ms** |
+| CPU (5-minute average, EC2 Monitoring tab) | ~2% | ~28% | **~1%** |
 
-- About 8.8 requests per second with no failures. `/metrics` on the server: 0 server errors (5xx), average processing time 85 ms, p95 329 ms.
-- CPU peaked at about 2% (5-minute average in the EC2 Monitoring tab):
-
-![EC2 CPU during the load test](results/load_test_cpu.png)
+![EC2 CPU: the spike is run 2 (no caching), the flat line afterwards includes run 3 (caching)](results/load_test_cpu.png)
 
 What this means:
-1. The free-tier server handles a realistic load easily: 20 users at once, no failures, CPU almost idle.
-2. `/health` does no work but still takes about 130 ms: that is the travel time between our laptop and Sydney.
+1. **Tuning made the model more accurate but slower to serve.** The tuned forest gained +0.019 test F1, but its deeper trees made `/risk`
+   about 15× slower on the small free-tier server: requests queued behind each other and CPU rose to ~28%. Monitoring caught this straight after the model update.
+2. **Fix: caching.** The weekly forecast only changes when a new week of data arrives, so the API now scores all 798 cells once when it starts
+   and reuses the result for every `/risk` request (`app.py`; checked by a test). `/risk` dropped to a 130 ms median and CPU back to ~1%,
+   faster than the old model while keeping the better accuracy.
+3. **What is left is distance.** `/risk` now takes as long as `/health`, which does no work: the remaining ~130 ms is the travel time between our laptop and Sydney.
    Hosting in the Singapore region, closer to Indonesian users, would cut roughly 100 ms from every request.
-3. `/risk` scores all 798 cells on every call, although the answer only changes once a week.
-   Computing it once per week (caching) would make it almost instant.
+4. `/predict` cannot be cached (every request is a new cell), so it stays at about 250 ms, which is still fast enough.
+
+Files: run ② `results/load_test_before_cache_*`, run ③ `results/load_test_*`, CPU graph `results/load_test_cpu.png`
+(the spike is run ②, the flat line afterwards includes run ③). Run ① is in the GitHub history (commit "Add EC2 load test results").
 
 Retraining goes through the same quality gate, so a worse model never replaces a better one.
