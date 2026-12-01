@@ -1,6 +1,7 @@
 """Kalimantan fire-risk API: a small web wrapper around predict_week.py.
 
 Needs results/fire_model.json and results/latest_week.csv (notebook section 11).
+The forecast for the newest week is computed once at start-up and reused by /risk.
 Run without Docker:  uvicorn app:app --port 8000   then open /docs
 """
 import time
@@ -20,6 +21,9 @@ LATEST = pd.read_csv(RESULTS / "latest_week.csv")
 WEEK = str(LATEST["week_start"].iloc[0])[:10]
 INPUTS = [c for c in MODEL["columns"]
           if not c.startswith("province_") and c != "week_start"]
+# Caching: the weekly forecast only changes when a new week of data arrives,
+# so all cells are scored once at start-up instead of on every /risk request.
+LATEST_RISK = risk_scores(LATEST, MODEL)
 
 app = FastAPI(
     title="Kalimantan fire-risk API",
@@ -96,7 +100,7 @@ def metrics():
 @app.get("/risk")
 def risk_map(top: int = 20):
     """The highest-risk cells for the week after the newest week in the data."""
-    risk = risk_scores(LATEST, MODEL)
+    risk = LATEST_RISK                   # computed once at start-up (see above)
     cells = LATEST[["cell_lat", "cell_lon", "province"]].assign(
         risk=risk.round(3), alert=risk >= MODEL["cutoff"])
     cells = cells.sort_values("risk", ascending=False)

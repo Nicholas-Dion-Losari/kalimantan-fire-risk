@@ -1,7 +1,9 @@
 """Tests for the API. Run from the project folder with: pytest"""
+import numpy as np
 from fastapi.testclient import TestClient
 
-from app import app
+from app import LATEST, LATEST_RISK, MODEL, app
+from predict_week import risk_scores
 
 client = TestClient(app)
 
@@ -53,3 +55,8 @@ def test_metrics_count_requests_and_errors():
     assert after["traffic"]["requests_total"] == before["traffic"]["requests_total"] + 2
     assert after["errors"]["client_errors_4xx"] == before["errors"]["client_errors_4xx"] + 1
     assert after["latency_ms"]["p95"] >= 0
+
+
+def test_cached_forecast_matches_fresh_scores():
+    """The forecast cached at start-up equals scoring the week again from scratch."""
+    assert np.allclose(LATEST_RISK, risk_scores(LATEST, MODEL))
