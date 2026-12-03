@@ -5,7 +5,8 @@
 61.501 Production Ready Machine Learning · Group 3 (Dion Losari, Magnus Widjaja)
 
 For every 0.25° cell of Kalimantan, the model estimates the chance that satellites detect a fire **next week**.
-Everything (logistic regression, decision tree, random forest, metrics) is written with numpy and pandas only. No scikit-learn.
+Everything (logistic regression, decision tree, random forest, metrics) is written with numpy and pandas only. scikit-learn and
+XGBoost appear only in notebook section 13, to check our code and to compare with a stronger ensemble.
 
 ## Folder layout
 
@@ -14,10 +15,12 @@ fire-risk-project/
 ├── Project_1.ipynb          the whole analysis: data, split, baseline, models, evaluation, audit, export
 ├── predict_week.py          batch forecast: one week of observations in, next-week risk out
 ├── app.py                   the same forecast as a web API (FastAPI)
+├── frontend.py              simple web page (Streamlit) that sends inputs to the API and shows the risk
 ├── Dockerfile               packages the API for EC2
 ├── requirements.txt         packages for the notebook and the script
 ├── requirements-api.txt     packages for the API container
 ├── requirements-dev.txt     packages for the automatic checks (pytest, pylint)
+├── requirements-frontend.txt packages for the Streamlit front end
 ├── locustfile.py            load test for the deployed API (Locust)
 ├── tests/                   automatic tests for the script and the API
 ├── .github/workflows/ci.yml CI pipeline run by GitHub on every push
@@ -56,11 +59,12 @@ and click **Kernel → Restart & Run All**.
 **In Google Colab:** upload this whole folder (including `data/`) to Google Drive. Open `Project_1.ipynb` with Colab, remove the `#`
 signs in the first code cell (change the path if you put the folder somewhere else), then click **Runtime → Run all**.
 
-Running everything takes about 10–30 minutes, mostly for tuning the random forest (9 settings of 25 trees each). All results are fixed by random seeds, so every run gives the same numbers.
+Running everything takes about 10–30 minutes, mostly for tuning the random forest (9 settings of 25 trees each); section 13 adds 1–2 minutes. All results are fixed by random seeds, so every run gives the same numbers.
 The figures appear inside the notebook:
 
 | Section | Output |
 |---|---|
+| 5 (start) | Data exploration: fire rate by week of the year (training years) and by year |
 | 5 | Hyperparameter tuning tables (every setting tried, with its validation F1); Table 1: validation comparison (2022–2023); test tables for 2024–2025 and 2026; precision–recall curves; 2026 fire season; risk map of the last week |
 | 6 | Feature importance chart for the selected model |
 | 7 | Province audit (fire cases, caught, missed, recall) |
@@ -69,6 +73,7 @@ The figures appear inside the notebook:
 | 10 | Weekly performance monitoring chart (2024–2026) and the retrain signal |
 | 11 | Quality gate, then saves `fire_model.json`, `latest_week.csv` and `check_scores.csv` in `results/` |
 | 12 | What we would monitor after deployment |
+| 13 | Check: our from-scratch models against the same models in scikit-learn, plus XGBoost (Table 13) |
 
 ## 4. Forecast demo: one week in, next-week risk out
 
@@ -112,6 +117,18 @@ On the EC2 server:
 docker pull dionlosari/fire-risk-api:latest
 docker run -d --name fire-api -p 8000:8000 --restart unless-stopped dionlosari/fire-risk-api:latest
 ```
+
+**Front end (Streamlit).** A simple web page for trying the API: pick a real cell from the newest week (or type
+your own values into the text boxes), press **Predict**, and the page shows the risk and whether it raises an alert.
+A second button shows the 10 riskiest cells. Start the API first (above, or use the EC2 address), then:
+
+```
+pip install -r requirements-frontend.txt
+streamlit run frontend.py
+```
+
+The page opens in your browser. The API address is set in the left sidebar (`http://localhost:8000` locally,
+`http://<EC2-IP>:8000` for the deployed API).
 
 ## 6. Automatic checks (tests and CI)
 

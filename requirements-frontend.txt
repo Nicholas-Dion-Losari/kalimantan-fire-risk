@@ -1,0 +1,5 @@
+# Streamlit front end (frontend.py), run on your laptop next to the API
+# streamlit below 1.50 so it works together with the pinned FastAPI version
+streamlit>=1.30,<1.50
+requests>=2.31
+pandas>=2.1

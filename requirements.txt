@@ -4,3 +4,6 @@ pandas>=2.1
 pyarrow>=14
 matplotlib>=3.8
 jupyter
+# Only for notebook section 13 (checking our models against scikit-learn and XGBoost)
+scikit-learn>=1.3
+xgboost>=2.0
